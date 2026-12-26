@@ -154,28 +154,56 @@ def call_delegate(prompt, system_prompt, provider=None, model=None, tier="fast",
         }
 
 
+MAX_PROMPT_CHARS = 1200
+MAX_BODY_BYTES = 16384
+ALLOWED_STATIC = {"/", "/index.html"}
+
 class BridgeHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT_DIR, **kwargs)
+
+    def _allowed_origin(self):
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return None
+        if re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
+            return origin
+        return None
 
     def _send_json(self, payload, status=200):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self._allowed_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        origin = self._allowed_origin()
+        self.send_response(204 if origin else 403)
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Bridge-Token")
         self.end_headers()
 
+    def _authorized(self):
+        token = os.environ.get("BRIDGE_TOKEN", "")
+        if not token:
+            return True
+        return self.headers.get("X-Bridge-Token", "") == token
+
     def do_GET(self):
-        if self.path.startswith("/api/models"):
+        path = self.path.split("?", 1)[0]
+        if path == "/api/models":
+            if not self._authorized():
+                self._send_json({"error": "Unauthorized"}, 401)
+                return
             refresh = "refresh=1" in self.path
             data = run_check_models(refresh=refresh)
             self._send_json({
@@ -184,10 +212,19 @@ class BridgeHandler(SimpleHTTPRequestHandler):
                 "recommended": build_recommended_nodes(data),
             })
             return
+        if path not in ALLOWED_STATIC:
+            self._send_json({"error": "Forbidden"}, 403)
+            return
         super().do_GET()
 
     def do_POST(self):
+        if not self._authorized():
+            self._send_json({"error": "Unauthorized"}, 401)
+            return
         length = int(self.headers.get("Content-Length", "0"))
+        if length > MAX_BODY_BYTES:
+            self._send_json({"error": "Payload too large"}, 413)
+            return
         raw = self.rfile.read(length).decode("utf-8", errors="ignore") if length else "{}"
         try:
             body = json.loads(raw)
@@ -199,6 +236,9 @@ class BridgeHandler(SimpleHTTPRequestHandler):
             prompt = (body.get("prompt") or "").strip()
             if not prompt:
                 self._send_json({"error": "Empty prompt"}, 400)
+                return
+            if len(prompt) > MAX_PROMPT_CHARS:
+                self._send_json({"error": f"Prompt too long (max {MAX_PROMPT_CHARS} chars)"}, 400)
                 return
             node_id = body.get("node_id") or "nemotron"
             role_title, sys_p = ROLE_PROMPTS.get(node_id, ("AI 助理", "請用繁體中文簡潔回答（限 150 字內）。"))
@@ -220,11 +260,14 @@ class BridgeHandler(SimpleHTTPRequestHandler):
             if not prompt or not nodes:
                 self._send_json({"error": "Missing prompt or active nodes"}, 400)
                 return
+            if len(prompt) > MAX_PROMPT_CHARS:
+                self._send_json({"error": f"Prompt too long (max {MAX_PROMPT_CHARS} chars)"}, 400)
+                return
 
             results = {}
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(nodes))) as ex:
                 fut_map = {}
-                for n in nodes:
+                for n in nodes[:4]:
                     nid = n.get("id")
                     role_title, sys_p = ROLE_PROMPTS.get(nid, ("協作節點", "請用繁體中文精煉回答（限 120 字內）。"))
                     fut = ex.submit(
@@ -249,9 +292,14 @@ class BridgeHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    host = os.environ.get("BIND_HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8765"))
-    server = ThreadingHTTPServer(("0.0.0.0", port), BridgeHandler)
-    print(f"AURA // FLEET BRIDGE live at http://0.0.0.0:{port}")
+    if host != "127.0.0.1" and not os.environ.get("BRIDGE_TOKEN"):
+        import secrets
+        os.environ["BRIDGE_TOKEN"] = secrets.token_urlsafe(16)
+        print(f"[SECURITY] LAN bind enabled. Required X-Bridge-Token: {os.environ['BRIDGE_TOKEN']}")
+    server = ThreadingHTTPServer((host, port), BridgeHandler)
+    print(f"AURA // FLEET BRIDGE live at http://{host}:{port} (loopback-safe)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
