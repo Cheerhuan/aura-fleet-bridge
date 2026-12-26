@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AURA // FLEET BRIDGE — Interactive AI Orchestration</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #05060a; color: #f4f6fb; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans TC", sans-serif;
+    }
+    .mono { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .glass {
+      background: rgba(10, 14, 24, 0.68);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .glass-strong {
+      background: rgba(10, 14, 24, 0.88);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+    }
+    .hud-fade { transition: opacity 0.35s ease, transform 0.35s ease; }
+    .hud-hidden { opacity: 0; pointer-events: none; transform: translateY(10px); }
+    .hud-top-hidden { opacity: 0; pointer-events: none; transform: translateY(-10px); }
+    .sheet { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease; }
+    .sheet-closed { transform: translateY(105%); opacity: 0; pointer-events: none; }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .live-dot { animation: pulseDot 1.8s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+  <!-- Full-bleed 60fps Interactive AI Constellation Canvas -->
+  <canvas id="bridge" class="fixed inset-0 w-full h-full block touch-none"></canvas>
+
+  <!-- Subtle Cinema Vignette -->
+  <div class="fixed inset-0 pointer-events-none" style="background: radial-gradient(circle at 50% 45%, transparent 32%, rgba(3,4,8,0.74) 100%);"></div>
+
+  <!-- Top Telemetry Bar -->
+  <header id="topHud" class="hud-fade fixed top-0 inset-x-0 z-20 px-4 pt-3.5 pb-2 sm:px-7 sm:pt-5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="connDot" class="live-dot w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8] shrink-0"></span>
+      <span class="mono text-xs tracking-[0.18em] text-white/90 font-semibold truncate">AURA // FLEET</span>
+      <span id="connMode" class="mono text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/55 hidden sm:inline">INTERACTIVE</span>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button type="button" id="audioToggleBtn" onclick="toggleAmbientAudio()" class="glass mono text-xs px-3 py-1 rounded-full text-white/80 hover:bg-white/10 active:scale-95 transition flex items-center gap-1.5">
+        <span id="audioDot" class="w-1.5 h-1.5 rounded-full bg-white/35"></span>
+        <span id="audioBtnTxt">微光音場</span>
+      </button>
+      <div class="glass rounded-full px-2.5 py-1 mono text-xs flex items-center gap-1">
+        <span class="text-white/40">SAVED</span>
+        <span id="savedPct" class="text-emerald-400 font-semibold">94%</span>
+      </div>
+      <button type="button" onclick="openShareCardModal()" class="glass text-xs text-sky-200 px-2.5 py-1 rounded-full hover:bg-white/10 active:scale-95 transition">
+        ✦ 分享卡
+      </button>
+      <button type="button" onclick="toggleCleanMode()" class="glass text-xs text-white/75 px-2.5 py-1 rounded-full hover:bg-white/10 active:scale-95 transition">
+        錄影
+      </button>
+    </div>
+  </header>
+
+  <!-- Exit Clean Mode -->
+  <button id="exitCleanBtn" type="button" onclick="toggleCleanMode()" class="hidden fixed top-4 right-4 z-30 glass mono text-xs text-white/60 px-3 py-1.5 rounded-full">
+    ESC // HUD
+  </button>
+
+  <!-- Floating Status Ticker -->
+  <div id="eventTicker" class="fixed top-14 sm:top-16 inset-x-0 z-10 pointer-events-none flex flex-col items-center px-4 text-center">
+    <div id="eventBadge" class="glass rounded-full px-3.5 py-1 mono text-xs tracking-[0.08em] text-sky-300/95 max-w-full truncate">
+      輸入任務開始多模型分工 · 或直接點擊任一圓圈對話
+    </div>
+  </div>
+
+  <!-- Bottom Interactive Mission Input Dock -->
+  <footer id="bottomHud" class="hud-fade fixed bottom-0 inset-x-0 z-20 px-3.5 pb-4 pt-2 sm:px-7 sm:pb-6 flex flex-col items-center gap-2">
+    <!-- Quick Task Chips -->
+    <div class="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5">
+      <button type="button" onclick="fillAndDispatch('規劃一支 15 秒 Threads 爆款 AI 展示影片腳本')" class="glass text-xs text-white/75 px-3 py-1.5 rounded-full whitespace-nowrap hover:text-white active:scale-95 transition">✦ 15 秒爆款腳本</button>
+      <button type="button" onclick="fillAndDispatch('把我的 AI-Team-HQ 改造成零成本免費模型艦隊')" class="glass text-xs text-white/75 px-3 py-1.5 rounded-full whitespace-nowrap hover:text-white active:scale-95 transition">✦ 省 Token 架構</button>
+      <button type="button" onclick="triggerFallbackTest()" class="glass text-xs text-amber-200/90 px-3 py-1.5 rounded-full whitespace-nowrap hover:text-amber-100 active:scale-95 transition">⚡ 實測 429 切換</button>
+    </div>
+
+    <!-- Real Task Prompt Bar -->
+    <form onsubmit="handleDispatchSubmit(event)" class="glass-strong rounded-2xl p-1.5 pl-3.5 flex items-center gap-2 w-full max-w-xl">
+      <input id="missionInput" type="text" placeholder="輸入任務，讓圓圈裡的 AI 節點即時分工..." class="flex-1 min-w-0 bg-transparent text-sm text-white placeholder-white/40 focus:outline-none py-1.5" />
+      <button type="submit" id="dispatchBtn" class="shrink-0 px-4 py-2 rounded-xl text-xs font-semibold bg-white text-[#05060a] hover:bg-white/90 active:scale-95 transition">
+        派工 ↗
+      </button>
+    </form>
+  </footer>
+
+  <!-- Interactive Model Node Inspector & Direct Chat Sheet (Opens when tapping ANY circle!) -->
+  <div id="nodeSheet" class="sheet sheet-closed fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-3 sm:pb-6 pointer-events-none">
+    <div class="glass-strong rounded-3xl w-full max-w-xl p-4 sm:p-5 space-y-3.5 pointer-events-auto shadow-2xl max-h-[74vh] flex flex-col">
+      <!-- Sheet Header -->
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="shDot" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
+            <h2 id="shTitle" class="mono text-sm font-bold tracking-wider text-white truncate">NEMOTRON-30B</h2>
+            <span id="shStatus" class="mono text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">READY</span>
+          </div>
+          <div id="shMeta" class="mono text-xs text-white/50 mt-0.5 truncate">NVIDIA FREE · 結構拆解師</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="shToggleEnable" onclick="toggleSelectedNodeEnabled()" class="mono text-xs px-2.5 py-1 rounded-full border border-white/15 text-white/80 hover:bg-white/10">啟用中</button>
+          <button type="button" onclick="closeSheet()" class="w-7 h-7 rounded-full bg-white/[0.08] text-white/75 flex items-center justify-center text-xs hover:bg-white/15">✕</button>
+        </div>
+      </div>
+
+      <!-- Current Subtask & Model Output -->
+      <div class="rounded-2xl bg-black/35 border border-white/[0.07] p-3.5 overflow-y-auto flex-1 space-y-2 min-h-[110px]">
+        <div id="shSubtask" class="mono text-[11px] text-sky-300/85 tracking-wide">CURRENT ROLE // 尚未派發任務</div>
+        <div id="shOutput" class="text-xs sm:text-sm text-white/85 leading-relaxed whitespace-pre-wrap">點擊下方輸入框可直接與這個節點 1 對 1 對話，或在主畫面輸入任務看所有節點同步分工。</div>
+      </div>
+
+      <!-- Direct 1-on-1 Model Prompt -->
+      <form onsubmit="handleDirectNodeChat(event)" class="flex items-center gap-2">
+        <input id="directInput" type="text" placeholder="直接對這個模型下指令..." class="flex-1 min-w-0 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-white/40 focus:outline-none focus:border-sky-400/60" />
+        <button type="submit" id="directBtn" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-400 text-[#05060a] active:scale-95 transition">送出</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- One-Click IG / Threads Share Card Modal -->
+  <div id="shareModal" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl w-full max-w-md p-4 sm:p-5 space-y-3.5 shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="mono text-xs tracking-widest text-sky-300 font-semibold">IG / THREADS SHARE CARD</div>
+          <div class="text-xs text-white/55">1080×1350 高解析品牌戰報卡 · 零浮水印遮擋</div>
+        </div>
+        <button type="button" onclick="closeShareCardModal()" class="w-8 h-8 rounded-full bg-white/[0.08] text-white/75 flex items-center justify-center text-xs hover:bg-white/15">✕</button>
+      </div>
+      <div class="rounded-2xl overflow-hidden border border-white/10 bg-[#05060a] flex items-center justify-center max-h-[54vh]">
+        <img id="sharePreviewImg" alt="AURA Fleet Bridge Share Card" class="max-h-[54vh] w-auto object-contain" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="downloadShareCard()" class="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white text-[#05060a] hover:bg-white/90 active:scale-95 transition">
+          ⬇ 下載 PNG 分享卡
+        </button>
+        <button type="button" id="copyPostBtn" onclick="copySharePost()" class="glass px-3 py-2.5 rounded-xl text-xs font-semibold text-sky-200 hover:bg-white/10 active:scale-95 transition">
+          📋 複製 Threads 文案
+        </button>
+      </div>
+      <button type="button" id="copyCliBtn" onclick="copyLocalRunCmd()" class="w-full py-2 rounded-xl mono text-[11px] text-white/65 bg-white/[0.04] border border-white/[0.08] hover:text-white transition">
+        $ python3 bridge_server.py（點擊複製本機真實模型啟動指令）
+      </button>
+    </div>
+  </div>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("bridge");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+let isLiveMacBridge = false;
+let selectedNodeId = null;
+let cleanMode = false;
+let mainTokens = 120;
+let freeTokens = 6400;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ---- Interactive AI Model Nodes ----
+const NODES = [
+  {
+    id: "core", label: "ORCHESTRATOR", role: "總管拆解與整合", provider: "main", model: "orchestrator", tier: "main",
+    angle: 0, dist: 0, color: [56, 189, 248], enabled: true, status: "ready", progress: 0, load: 0.22,
+    latency: "LOCAL", subtask: "負責拆解任務與最終驗收（保護付費 Token）",
+    output: "總管核心待命中。當你輸入任務時，我會把重度文字與創意發想分流給外圍免費模型節點，只由我做最終匯總。",
+  },
+  {
+    id: "nemotron", label: "NEMOTRON-30B", role: "01 結構拆解", provider: "nvidia", model: "nvidia/nemotron-3.5-lightning-30b-a3b", tier: "fast",
+    angle: -Math.PI * 0.72, dist: 0.30, color: [45, 212, 191], enabled: true, status: "ready", progress: 0, load: 0.18,
+    latency: "688ms", subtask: "待命中 · 高速結構拆解與資料萃取",
+    output: "NVIDIA NIM 免費高速層。擅長在 1 秒內把長需求拆成結構化步驟與重點。",
+  },
+  {
+    id: "glm", label: "GLM-5.3-FLASH", role: "02 創意挑刺", provider: "nvidia", model: "z-ai/glm-5.3-flash", tier: "fast",
+    angle: -Math.PI * 0.25, dist: 0.30, color: [129, 140, 248], enabled: true, status: "ready", progress: 0, load: 0.16,
+    latency: "1.4s", subtask: "待命中 · 創意視角＋429 自動備援",
+    output: "NVIDIA NIM 免費快閃層。同時負責創意反差觀點與主節點 429 限流時的自動接管。",
+  },
+  {
+    id: "ultra", label: "OMNI-30B", role: "03 深度架構", provider: "nvidia", model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", tier: "heavy",
+    angle: Math.PI * 0.24, dist: 0.31, color: [192, 132, 252], enabled: true, status: "ready", progress: 0, load: 0.16,
+    latency: "1.1s", subtask: "待命中 · 重型深度推理與方案評估",
+    output: "免費重型推理節點。專門處理需要深度思考、系統設計與風險權衡的子任務。",
+  },
+  {
+    id: "openclaw", label: "OPENCLAW", role: "04 落地執行", provider: "openrouter", model: "nvidia/nemotron-3.5-lightning:free", tier: "fast",
+    angle: Math.PI * 0.75, dist: 0.30, color: [251, 191, 36], enabled: true, status: "ready", progress: 0, load: 0.18,
+    latency: "710ms", subtask: "待命中 · 行動清單與外部工具串接",
+    output: "落地執行層。負責把討論結果收斂成 15 分鐘可執行清單，或對接 Telegram / 筆記歸檔。",
+  },
+];
+
+let pulses = [];
+let ripples = [];
+let dispatchTimers = [];
+
+// ---- Modern Crystalline Ambient Sound Engine (Nils Frahm / Teenage Engineering vibe — NO low hum!) ----
+let audioCtx = null, masterGain = null, delayL = null, delayR = null, audioOn = false, ambientTimer = null;
+// D Major 9 Pentatonic crystalline frequencies (Hz) — bright, airy, modern, calm
+const CHORD_NOTES = [293.66, 369.99, 440.00, 554.37, 587.33, 659.25, 739.99, 880.00];
+
+function initAudioGraph() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.22;
+
+  // Warm stereo ping-pong shimmer delay for spacious modern reverb tail
+  delayL = audioCtx.createDelay(1.0);
+  delayR = audioCtx.createDelay(1.0);
+  delayL.delayTime.value = 0.36;
+  delayR.delayTime.value = 0.52;
+  const fbL = audioCtx.createGain(); fbL.gain.value = 0.34;
+  const fbR = audioCtx.createGain(); fbR.gain.value = 0.34;
+  const damp = audioCtx.createBiquadFilter();
+  damp.type = "lowpass";
+  damp.frequency.value = 1800;
+
+  delayL.connect(fbL); fbL.connect(delayR);
+  delayR.connect(fbR); fbR.connect(damp); damp.connect(delayL);
+
+  const wet = audioCtx.createGain(); wet.gain.value = 0.42;
+  delayL.connect(wet); delayR.connect(wet);
+  wet.connect(masterGain);
+  masterGain.connect(audioCtx.destination);
+}
+
+function playGlassPluck(freq, vol = 0.08, decay = 2.4) {
+  if (!audioOn || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const overtone = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(freq, now);
+  overtone.type = "triangle";
+  overtone.frequency.setValueAtTime(freq * 2, now);
+
+  const overGain = audioCtx.createGain();
+  overGain.gain.setValueAtTime(0.14, now);
+  overGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(2400, now);
+  filter.frequency.exponentialRampToValueAtTime(620, now + decay);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(vol, now + 0.018);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+
+  osc.connect(filter);
+  overtone.connect(overGain); overGain.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  gain.connect(delayL);
+
+  osc.start(now); overtone.start(now);
+  osc.stop(now + decay + 0.05); overtone.stop(now + decay + 0.05);
+}
+
+function playAirPadChord() {
+  if (!audioOn || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  // Soft breathy 3-note upper voicing (D4, A4, E5) — zero muddy bass buzz
+  const freqs = [293.66, 440.00, 659.25];
+  freqs.forEach((f, idx) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = "sine";
+    o.frequency.value = f * (1 + (idx - 1) * 0.0015);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.022, now + 1.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 6.2);
+    o.connect(g);
+    g.connect(masterGain);
+    g.connect(delayR);
+    o.start(now);
+    o.stop(now + 6.4);
+  });
+}
+
+function toggleAmbientAudio() {
+  const txt = document.getElementById("audioBtnTxt");
+  const dot = document.getElementById("audioDot");
+  if (audioOn) {
+    audioOn = false;
+    clearInterval(ambientTimer);
+    if (audioCtx) { audioCtx.close(); audioCtx = null; }
+    txt.textContent = "微光音場";
+    dot.className = "w-1.5 h-1.5 rounded-full bg-white/35";
+    return;
+  }
+  try {
+    initAudioGraph();
+    audioOn = true;
+    txt.textContent = "音場開啟";
+    dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
+    playAirPadChord();
+    playGlassPluck(587.33, 0.07, 2.2);
+    ambientTimer = setInterval(() => {
+      if (!audioOn) return;
+      const n = CHORD_NOTES[Math.floor(Math.random() * CHORD_NOTES.length)];
+      playGlassPluck(n, 0.045, 2.8);
+      if (Math.random() < 0.35) playAirPadChord();
+    }, 2800);
+  } catch (e) {
+    alert("瀏覽器未授權音訊播放。");
+  }
+}
+
+function shortModelLabel(modelId) {
+  if (!modelId) return "AUTO";
+  const base = modelId.split("/").pop().replace(/:free$/, "");
+  return base.toUpperCase().slice(0, 16);
+}
+
+// ---- Auto-detect Local Mac Bridge Server (/api/models) ----
+async function probeMacBridge() {
+  try {
+    const res = await fetch("/api/models", { signal: AbortSignal.timeout(2200) });
+    if (!res.ok) return;
+    const json = await res.json();
+    if (json && json.live) {
+      isLiveMacBridge = true;
+      const rec = json.recommended || {};
+      let syncedCount = 0;
+      NODES.forEach(n => {
+        if (n.id === "core" || !rec[n.id]) return;
+        const r = rec[n.id];
+        n.provider = r.provider || n.provider;
+        n.model = r.model || n.model;
+        n.tier = r.tier || n.tier;
+        if (r.latency_ms) n.latency = `${r.latency_ms}ms`;
+        if (n.id !== "openclaw") n.label = shortModelLabel(r.model);
+        syncedCount++;
+      });
+      document.getElementById("connDot").className = "live-dot w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0";
+      document.getElementById("connMode").textContent = "LIVE MAC FLEET";
+      setBadge(`CONNECTED // 已接上 ${syncedCount} 個即時免費模型節點`, "emerald");
+      refreshSheetIfOpen();
+    }
+  } catch (_) {
+    // Standalone interactive preview mode (e.g. mobile artifact or GitHub Pages)
+  }
+}
+
+function setBadge(text, tone = "sky") {
+  const el = document.getElementById("eventBadge");
+  el.textContent = text;
+  const map = { sky: "text-sky-300/95", emerald: "text-emerald-300", amber: "text-amber-300", rose: "text-rose-300" };
+  el.className = `glass rounded-full px-3.5 py-1 mono text-xs tracking-[0.08em] max-w-full truncate ${map[tone] || map.sky}`;
+}
+
+function updateSaved() {
+  const pct = ((freeTokens / Math.max(1, mainTokens + freeTokens)) * 100).toFixed(0);
+  document.getElementById("savedPct").textContent = `${pct}%`;
+}
+
+function spawnPulse(fromId, toId, color, count = 2) {
+  for (let i = 0; i < count; i++) {
+    pulses.push({ fromId, toId, t: -i * 0.14, speed: 1.05 + Math.random() * 0.2, color });
+  }
+}
+function spawnRipple(nodeId, color) {
+  ripples.push({ nodeId, r: 10, alpha: 0.9, color });
+}
+
+// ---- Real Multi-Agent Division of Labor Dispatch ----
+function fillAndDispatch(text) {
+  document.getElementById("missionInput").value = text;
+  dispatchMission(text);
+}
+
+function handleDispatchSubmit(e) {
+  e.preventDefault();
+  const val = document.getElementById("missionInput").value.trim();
+  if (!val) return;
+  dispatchMission(val);
+}
+
+function buildPreviewDivision(prompt, node) {
+  if (node.id === "nemotron") {
+    return `【結構拆解 — ${node.label}】\n針對「${prompt}」，拆出 3 個核心模組：\n1. 鉤子層：前 3 秒直接亮出反差畫面（不講廢話）\n2. 互動證明層：讓觀眾一眼看懂多模型如何並行分工\n3. 收斂記憶點：結尾留下個人實驗室署名，引導追蹤`;
+  }
+  if (node.id === "glm") {
+    return `【創意挑刺 — ${node.label}】\n• 最有記憶點切角：直接公開「半年前失敗 → 現在 0 成本重生」的真實對比。\n• 最容易踩的雷：別塞太多技術術語或長文字，保持 1 句話＋動態光脈衝最帥。`;
+  }
+  if (node.id === "ultra") {
+    return `【深度架構 — ${node.label}】\n建議採「雙層無成本架構」：\n• 公開展示版：純前端 60fps 模擬＋可點節點互動（零 API 費用）\n• 本機實戰版：掛上 bridge_server.py 吃 NVIDIA/OpenRouter 免費層，主模型僅耗 <6% Token。`;
+  }
+  if (node.id === "openclaw") {
+    return `【15 分鐘落地清單 — ${node.label}】\n1. 點右上「錄影」＋開「微光音場」，錄 12 秒派工畫面\n2. 寫 3 行極簡配文發 Threads（不推銷，純分享實驗）\n3. 留言區置頂 GitHub 預覽連結，觀察自然收藏率`;
+  }
+  return `已完成「${prompt}」的分工整合，點擊外圍各圓圈可檢視每個模型的獨立產出。`;
+}
+
+async function dispatchMission(prompt) {
+  dispatchTimers.forEach(clearTimeout);
+  dispatchTimers = [];
+
+  const activeWorkers = NODES.filter(n => n.id !== "core" && n.enabled);
+  if (!activeWorkers.length) {
+    setBadge("ERROR // 請至少啟用 1 個外圍 AI 節點", "rose");
+    return;
+  }
+
+  NODES[0].status = "working";
+  NODES[0].subtask = `拆解任務：${prompt.slice(0, 20)}...`;
+  NODES[0].load = 0.95;
+  spawnRipple("core", NODES[0].color);
+  playGlassPluck(587.33, 0.08, 1.8);
+  setBadge(`ORCHESTRATOR // 分流任務給 ${activeWorkers.length} 個免費模型節點`, "sky");
+
+  activeWorkers.forEach((w, idx) => {
+    w.status = "working";
+    w.progress = 0.08;
+    w.load = 0.85;
+    w.subtask = `${w.role} · 處理中...`;
+    w.output = "正在運算分工內容...";
+    spawnPulse("core", w.id, w.color, 3);
+    setTimeout(() => playGlassPluck(CHORD_NOTES[(idx + 2) % CHORD_NOTES.length], 0.05, 1.4), idx * 140);
+  });
+  refreshSheetIfOpen();
+
+  // If connected to real Mac bridge_server.py, call REAL free models in parallel!
+  if (isLiveMacBridge) {
+    try {
+      const res = await fetch("/api/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          nodes: activeWorkers.map(w => ({ id: w.id, provider: w.provider, model: w.model, tier: w.tier })),
+        }),
+      });
+      const data = await res.json();
+      let okCount = 0;
+      let fallbackCount = 0;
+      activeWorkers.forEach((w, idx) => {
+        const r = data.results && data.results[w.id];
+        w.progress = 1;
+        w.status = r && r.ok ? "done" : "error";
+        w.latency = r ? `${r.latency_ms}ms` : "ERR";
+        if (r && r.model) {
+          w.provider = r.provider || w.provider;
+          w.model = r.model;
+          if (w.id !== "openclaw") w.label = shortModelLabel(r.model);
+        }
+        if (r && r.fallback_from) {
+          fallbackCount++;
+          w.subtask = `⚡ 429/404 備援切換 → ${shortModelLabel(r.model)}`;
+          spawnPulse(w.id, "glm", [245, 158, 11], 2);
+        } else {
+          w.subtask = `${w.role} · ${r && r.ok ? "完成" : "失敗/限流"}`;
+        }
+        w.output = r ? r.output : "無回應";
+        if (r && r.ok) {
+          okCount++;
+          spawnPulse(w.id, "core", w.color, 2);
+          spawnRipple(w.id, w.color);
+          freeTokens += Math.max(400, w.output.length * 4);
+        }
+      });
+      mainTokens += 50;
+      NODES[0].status = "done";
+      NODES[0].output = `已由 ${okCount}/${activeWorkers.length} 個真實免費模型並行完成「${prompt}」的分工` +
+        (fallbackCount ? `（期間自動觸發 ${fallbackCount} 次免費層 Fallback 接管，零中斷）` : "") +
+        `，點擊任一外圍圓圈即可檢視各模型原文。`;
+      playGlassPluck(739.99, 0.08, 2.4);
+      setBadge(
+        fallbackCount
+          ? `LIVE RECOVERED // ${okCount} 節點完成 · ${fallbackCount} 次自動 Fallback`
+          : `LIVE DONE // ${okCount} 節點完成真實分工 · 點任一圓圈看結果`,
+        "emerald"
+      );
+      lastMissionPrompt = prompt;
+      updateSaved();
+      refreshSheetIfOpen();
+      return;
+    } catch (_) {
+      // Fall through to interactive preview if server disconnects
+    }
+  }
+
+  // Interactive Preview Choreography (staged realistic progress + role outputs)
+  activeWorkers.forEach((w, idx) => {
+    const finishMs = 900 + idx * 650;
+    const midTimer = setTimeout(() => {
+      w.progress = 0.58;
+      refreshSheetIfOpen();
+    }, finishMs * 0.45);
+    const doneTimer = setTimeout(() => {
+      w.progress = 1;
+      w.status = "done";
+      w.load = 0.4;
+      w.subtask = `${w.role} · 分工完成（點我查看）`;
+      w.output = buildPreviewDivision(prompt, w);
+      spawnPulse(w.id, "core", w.color, 2);
+      spawnRipple(w.id, w.color);
+      playGlassPluck(CHORD_NOTES[(idx + 4) % CHORD_NOTES.length], 0.06, 2.0);
+      freeTokens += 1450;
+      updateSaved();
+      refreshSheetIfOpen();
+    }, finishMs);
+    dispatchTimers.push(midTimer, doneTimer);
+  });
+
+  const allDoneMs = 900 + activeWorkers.length * 650 + 200;
+  dispatchTimers.push(setTimeout(() => {
+    lastMissionPrompt = prompt;
+    mainTokens += 48;
+    NODES[0].status = "done";
+    NODES[0].subtask = `分工匯總完成 · 點任一外圍圓圈查看各模型產出`;
+    NODES[0].output = `任務「${prompt}」已拆解並由 ${activeWorkers.length} 個免費模型節點完成分工：\n\n` +
+      activeWorkers.map(w => `• ${w.label}（${w.role}）：已完成`).join("\n") +
+      `\n\n👉 直接點擊畫面上任一個圓圈，就能檢視該模型的完整產出或與它 1 對 1 對話。`;
+    spawnRipple("core", [52, 211, 153]);
+    playGlassPluck(880.00, 0.07, 2.6);
+    setBadge("DONE // 分工完成！點任一圓圈看各模型產出或對話", "emerald");
+    updateSaved();
+    refreshSheetIfOpen();
+  }, allDoneMs));
+}
+
+function triggerFallbackTest() {
+  const n1 = NODES[1], n2 = NODES[2];
+  n1.status = "error"; n1.load = 1; n1.subtask = "HTTP 429 限流 · 自動轉移中";
+  n1.output = "偵測到上游免費端點 HTTP 429 Rate Limit，已自動觸發 Fallback 護欄將子任務移交給 GLM-5.3-FLASH。";
+  spawnRipple("nemotron", [244, 63, 94]);
+  playGlassPluck(369.99, 0.07, 1.2);
+  setBadge("429 ALERT // NEMOTRON 限流 → 0.4s 切換 GLM-5.3-FLASH", "amber");
+  refreshSheetIfOpen();
+
+  setTimeout(() => {
+    spawnPulse("nemotron", "glm", [245, 158, 11], 3);
+    n2.status = "working"; n2.progress = 0.5; n2.load = 0.95;
+    n2.subtask = "02 備援接管中...";
+    refreshSheetIfOpen();
+  }, 550);
+
+  setTimeout(() => {
+    n2.status = "done"; n2.progress = 1; n2.subtask = "備援接管完成（零中斷）";
+    n2.output = "已無縫接管原本由 NEMOTRON-30B 執行的子任務，延遲 1.1s，未消耗任何付費主模型額度。";
+    spawnPulse("glm", "core", [52, 211, 153], 2);
+    spawnRipple("glm", [52, 211, 153]);
+    playGlassPluck(659.25, 0.07, 2.0);
+    setBadge("RECOVERED // GLM-5.3-FLASH 無縫接管成功 · $0.00", "emerald");
+    refreshSheetIfOpen();
+  }, 1500);
+}
+
+// ---- Node Inspector & Direct 1-on-1 Chat ----
+function openNodeSheet(nodeId) {
+  selectedNodeId = nodeId;
+  refreshSheetIfOpen();
+  document.getElementById("nodeSheet").classList.remove("sheet-closed");
+}
+
+function closeSheet() {
+  selectedNodeId = null;
+  document.getElementById("nodeSheet").classList.add("sheet-closed");
+}
+
+function refreshSheetIfOpen() {
+  if (!selectedNodeId) return;
+  const n = NODES.find(x => x.id === selectedNodeId);
+  if (!n) return;
+  document.getElementById("shDot").style.background = `rgb(${n.color.join(",")})`;
+  document.getElementById("shTitle").textContent = n.label;
+  document.getElementById("shMeta").textContent = `${n.provider.toUpperCase()} · ${n.role} · ${n.latency}`;
+  const stEl = document.getElementById("shStatus");
+  const stMap = {
+    ready: ["READY", "bg-white/10 text-white/70"],
+    working: ["THINKING", "bg-sky-500/20 text-sky-300"],
+    done: ["DONE", "bg-emerald-500/20 text-emerald-300"],
+    error: ["429 FALLBACK", "bg-rose-500/20 text-rose-300"],
+  };
+  const [stTxt, stCls] = !n.enabled ? ["DISABLED", "bg-white/5 text-white/35"] : (stMap[n.status] || stMap.ready);
+  stEl.textContent = stTxt;
+  stEl.className = `mono text-[10px] px-2 py-0.5 rounded-full ${stCls}`;
+  document.getElementById("shSubtask").textContent = `ROLE // ${n.subtask}`;
+  document.getElementById("shOutput").textContent = n.output;
+  const enBtn = document.getElementById("shToggleEnable");
+  enBtn.style.display = n.id === "core" ? "none" : "inline-block";
+  enBtn.textContent = n.enabled ? "啟用中" : "已停用";
+}
+
+function toggleSelectedNodeEnabled() {
+  const n = NODES.find(x => x.id === selectedNodeId);
+  if (!n || n.id === "core") return;
+  n.enabled = !n.enabled;
+  playGlassPluck(n.enabled ? 659.25 : 293.66, 0.05, 1.2);
+  refreshSheetIfOpen();
+}
+
+async function handleDirectNodeChat(e) {
+  e.preventDefault();
+  const n = NODES.find(x => x.id === selectedNodeId);
+  const input = document.getElementById("directInput");
+  const q = input.value.trim();
+  if (!n || !q) return;
+  input.value = "";
+
+  n.status = "working";
+  n.progress = 0.4;
+  n.load = 0.95;
+  n.subtask = `直接對話：${q.slice(0, 18)}`;
+  n.output = "思考中...";
+  spawnRipple(n.id, n.color);
+  playGlassPluck(554.37, 0.06, 1.5);
+  refreshSheetIfOpen();
+
+  if (isLiveMacBridge && n.id !== "core") {
+    try {
+      const res = await fetch("/api/node", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ node_id: n.id, provider: n.provider, model: n.model, tier: n.tier, prompt: q }),
+      });
+      const data = await res.json();
+      n.status = data.ok ? "done" : "error";
+      n.progress = 1;
+      n.latency = `${data.latency_ms}ms`;
+      n.output = data.output;
+      playGlassPluck(739.99, 0.06, 1.8);
+      refreshSheetIfOpen();
+      return;
+    } catch (_) {}
+  }
+
+  setTimeout(() => {
+    n.status = "done";
+    n.progress = 1;
+    n.output = `[${n.label} · ${n.role} 回覆]\n收到你的指令「${q}」。\n\n在 Mac 上執行 python3 bridge_server.py 開啟本機橋接後，這裡會直接回傳 ${n.model} 的真實即時推理結果（$0.00 免費層）。`;
+    spawnRipple(n.id, n.color);
+    playGlassPluck(739.99, 0.06, 1.8);
+    refreshSheetIfOpen();
+  }, 650);
+}
+
+function toggleCleanMode() {
+  cleanMode = !cleanMode;
+  if (cleanMode) closeSheet();
+  document.getElementById("topHud").classList.toggle("hud-top-hidden", cleanMode);
+  document.getElementById("bottomHud").classList.toggle("hud-hidden", cleanMode);
+  document.getElementById("exitCleanBtn").classList.toggle("hidden", !cleanMode);
+}
+
+// ---- Canvas Geometry & Tap Hit-Test ----
+function getNodePos(n, t) {
+  const cx = W * 0.5;
+  const cy = H * 0.46;
+  const minD = Math.min(W, H);
+  if (n.id === "core") return { x: cx, y: cy };
+  const drift = Math.sin(t * 0.4 + n.angle) * 0.035;
+  const r = minD * (W < 520 ? n.dist * 1.15 : n.dist * 0.94);
+  const rx = r * (W < 520 ? 0.90 : 1.24);
+  const ry = r * (W < 520 ? 1.02 : 0.80);
+  return { x: cx + Math.cos(n.angle + drift) * rx, y: cy + Math.sin(n.angle + drift) * ry };
+}
+
+canvas.addEventListener("pointerdown", e => {
+  const t = (performance.now() - startTime) / 1000;
+  for (const n of NODES) {
+    const pos = getNodePos(n, t);
+    if (Math.hypot(e.clientX - pos.x, e.clientY - pos.y) < 46) {
+      n.load = 0.95;
+      spawnRipple(n.id, n.color);
+      playGlassPluck(CHORD_NOTES[NODES.indexOf(n) % CHORD_NOTES.length], 0.06, 1.5);
+      openNodeSheet(n.id);
+      return;
+    }
+  }
+  if (selectedNodeId) closeSheet();
+});
+
+function rgba(rgb, a) { return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`; }
+
+const startTime = performance.now();
+let lastT = startTime;
+
+function render(now) {
+  requestAnimationFrame(render);
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  const t = (now - startTime) / 1000;
+
+  const cx = W * 0.5, cy = H * 0.46;
+  const bg = ctx.createRadialGradient(cx, cy, 18, cx, cy, Math.max(W, H) * 0.78);
+  bg.addColorStop(0, audioOn ? "#0b1529" : "#08101e");
+  bg.addColorStop(1, "#040509");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+
+  // Subtle crystalline ambient ribbon
+  const waveAmp = audioOn ? 22 + 8 * Math.sin(t * 1.6) : 9 + 3 * Math.sin(t * 0.9);
+  ctx.beginPath();
+  for (let i = 0; i <= 80; i++) {
+    const u = i / 80;
+    const env = Math.pow(Math.sin(u * Math.PI), 1.8);
+    const y = cy + Math.sin(u * Math.PI * 5 + t * 1.2) * waveAmp * env;
+    if (i === 0) ctx.moveTo(u * W, y); else ctx.lineTo(u * W, y);
+  }
+  ctx.strokeStyle = "rgba(56,189,248,0.18)";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Orbit ellipse
+  const minD = Math.min(W, H);
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, minD * (W < 520 ? 0.34 : 0.36), minD * (W < 520 ? 0.35 : 0.25), 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const posMap = {};
+  for (const n of NODES) {
+    n.load = Math.max(0.18, n.load - dt * 0.14);
+    if (n.status === "working" && n.progress < 0.92) n.progress = Math.min(0.92, n.progress + dt * 0.22);
+    posMap[n.id] = getNodePos(n, t);
+  }
+
+  // Links
+  for (const n of NODES) {
+    if (n.id === "core") continue;
+    const p0 = posMap.core, p1 = posMap[n.id];
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+    const col = !n.enabled ? [100, 116, 139] : (n.status === "error" ? [244, 63, 94] : n.color);
+    ctx.strokeStyle = rgba(col, !n.enabled ? 0.05 : (n.status === "working" ? 0.42 : 0.14));
+    ctx.lineWidth = n.status === "working" ? 1.6 : 1;
+    ctx.stroke();
+  }
+
+  // Ripples
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const rp = ripples[i];
+    rp.r += dt * 110; rp.alpha -= dt * 1.05;
+    if (rp.alpha <= 0) { ripples.splice(i, 1); continue; }
+    const p = posMap[rp.nodeId];
+    if (!p) continue;
+    ctx.beginPath(); ctx.arc(p.x, p.y, rp.r, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(rp.color, rp.alpha * 0.6);
+    ctx.lineWidth = 1.5; ctx.stroke();
+  }
+
+  // Pulses
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const pl = pulses[i];
+    pl.t += dt * pl.speed;
+    if (pl.t > 1) { pulses.splice(i, 1); continue; }
+    if (pl.t < 0) continue;
+    const a = posMap[pl.fromId], b = posMap[pl.toId];
+    if (!a || !b) continue;
+    const x = a.x + (b.x - a.x) * pl.t, y = a.y + (b.y - a.y) * pl.t;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 16);
+    g.addColorStop(0, rgba(pl.color, 0.95));
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Nodes
+  for (const n of NODES) {
+    const p = posMap[n.id];
+    const col = !n.enabled ? [100, 116, 139] : (n.status === "error" ? [244, 63, 94] : n.color);
+    const isSel = selectedNodeId === n.id;
+    const r = (n.id === "core" ? 27 : 18) + n.load * 4 + (isSel ? 3 : 0);
+
+    // Glow
+    const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 2.6);
+    halo.addColorStop(0, rgba(col, !n.enabled ? 0.08 : (0.34 + n.load * 0.22)));
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+
+    // Base Circle
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(8,11,18,0.9)";
+    ctx.fill();
+    ctx.strokeStyle = rgba(col, !n.enabled ? 0.25 : (isSel ? 1 : 0.78));
+    ctx.lineWidth = isSel ? 2.6 : (n.id === "core" ? 2.1 : 1.5);
+    ctx.stroke();
+
+    // Active Progress Arc around node while working / done
+    if (n.enabled && n.progress > 0 && n.id !== "core") {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * n.progress);
+      ctx.strokeStyle = n.status === "done" ? "rgba(52,211,153,0.9)" : rgba(col, 0.95);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Core dot
+    ctx.beginPath(); ctx.arc(p.x, p.y, n.id === "core" ? 6 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(col, n.enabled ? 1 : 0.35);
+    ctx.fill();
+
+    // Crisp Labels
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.textAlign = "center";
+    ctx.fillStyle = n.enabled ? "rgba(244,246,251,0.94)" : "rgba(148,163,184,0.45)";
+    ctx.font = `600 ${n.id === "core" ? 12 : 11}px ui-monospace, Menlo, monospace`;
+    ctx.fillText(n.label, p.x, p.y + r + 18);
+    ctx.fillStyle = n.status === "done" ? "#6ee7b7" : (n.status === "error" ? "#fda4af" : "rgba(148,163,184,0.72)");
+    ctx.font = "500 10px -apple-system, 'Noto Sans TC', sans-serif";
+    const subTxt = !n.enabled ? "已停用" : (n.status === "working" ? `${n.role} · 運算中` : (n.status === "done" ? `${n.role} ✓ 點我看結果` : n.role));
+    ctx.fillText(subTxt, p.x, p.y + r + 33);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+let lastMissionPrompt = "把多代理系統改造成零浪費 Token 免費艦隊";
+let lastShareDataUrl = "";
+
+function renderShareCardDataUrl() {
+  const cw = 1080, ch = 1350;
+  const off = document.createElement("canvas");
+  off.width = cw; off.height = ch;
+  const c = off.getContext("2d");
+
+  // Backdrop
+  const bg = c.createRadialGradient(cw * 0.5, ch * 0.38, 40, cw * 0.5, ch * 0.48, cw * 0.9);
+  bg.addColorStop(0, "#0d1b36");
+  bg.addColorStop(0.55, "#070b15");
+  bg.addColorStop(1, "#040509");
+  c.fillStyle = bg;
+  c.fillRect(0, 0, cw, ch);
+
+  // Subtle grid
+  c.strokeStyle = "rgba(255,255,255,0.035)";
+  c.lineWidth = 1;
+  for (let x = 60; x < cw; x += 90) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, ch); c.stroke(); }
+  for (let y = 60; y < ch; y += 90) { c.beginPath(); c.moveTo(0, y); c.lineTo(cw, y); c.stroke(); }
+
+  // Header
+  c.fillStyle = "#38bdf8";
+  c.font = "600 22px ui-monospace, Menlo, monospace";
+  c.fillText("AURA // FLEET BRIDGE", 76, 98);
+
+  c.fillStyle = "rgba(255,255,255,0.52)";
+  c.font = "500 20px ui-monospace, Menlo, monospace";
+  c.textAlign = "right";
+  c.fillText(isLiveMacBridge ? "● LIVE MAC FLEET" : "✦ INTERACTIVE BRIDGE", cw - 76, 98);
+  c.textAlign = "left";
+
+  // Hero Saved Metric
+  const pct = ((freeTokens / Math.max(1, mainTokens + freeTokens)) * 100).toFixed(0);
+  c.fillStyle = "#f4f6fb";
+  c.font = "800 92px -apple-system, 'Noto Sans TC', sans-serif";
+  c.fillText(`${pct}% TOKEN SAVED`, 76, 214);
+
+  c.fillStyle = "#34d399";
+  c.font = "600 26px ui-monospace, Menlo, monospace";
+  c.fillText("$0.00 API COST  ·  429 AUTO-FALLBACK  ·  40Hz FLOW", 76, 262);
+
+  // Constellation Visual
+  const gx = cw * 0.5, gy = 540, rx = 300, ry = 175;
+  c.strokeStyle = "rgba(56,189,248,0.22)";
+  c.lineWidth = 2;
+  c.beginPath();
+  c.ellipse(gx, gy, rx, ry, 0, 0, Math.PI * 2);
+  c.stroke();
+
+  const workers = NODES.slice(1);
+  workers.forEach((n, idx) => {
+    const a = -Math.PI * 0.72 + idx * (Math.PI * 0.48);
+    const nx = gx + Math.cos(a) * rx * 0.92;
+    const ny = gy + Math.sin(a) * ry * 0.92;
+    c.strokeStyle = rgba(n.color, 0.35);
+    c.lineWidth = 2;
+    c.beginPath(); c.moveTo(gx, gy); c.lineTo(nx, ny); c.stroke();
+
+    const g = c.createRadialGradient(nx, ny, 0, nx, ny, 48);
+    g.addColorStop(0, rgba(n.color, 0.45));
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = g;
+    c.beginPath(); c.arc(nx, ny, 48, 0, Math.PI * 2); c.fill();
+
+    c.fillStyle = "#080b12";
+    c.beginPath(); c.arc(nx, ny, 22, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = rgba(n.color, 0.95);
+    c.lineWidth = 2.5;
+    c.stroke();
+
+    c.fillStyle = "#f4f6fb";
+    c.font = "600 18px ui-monospace, Menlo, monospace";
+    c.textAlign = "center";
+    c.fillText(n.label, nx, ny + 48);
+    c.fillStyle = "rgba(255,255,255,0.58)";
+    c.font = "500 16px -apple-system, 'Noto Sans TC', sans-serif";
+    c.fillText(`${n.role} · ${n.latency}`, nx, ny + 74);
+  });
+
+  // Core Node
+  const cg = c.createRadialGradient(gx, gy, 0, gx, gy, 72);
+  cg.addColorStop(0, "rgba(56,189,248,0.55)");
+  cg.addColorStop(1, "rgba(0,0,0,0)");
+  c.fillStyle = cg;
+  c.beginPath(); c.arc(gx, gy, 72, 0, Math.PI * 2); c.fill();
+  c.fillStyle = "#080b12";
+  c.beginPath(); c.arc(gx, gy, 34, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = "#38bdf8";
+  c.lineWidth = 3;
+  c.stroke();
+  c.fillStyle = "#f4f6fb";
+  c.font = "700 18px ui-monospace, Menlo, monospace";
+  c.textAlign = "center";
+  c.fillText("ORCHESTRATOR", gx, gy + 64);
+  c.textAlign = "left";
+
+  // Mission Box
+  c.fillStyle = "rgba(15, 23, 42, 0.78)";
+  c.strokeStyle = "rgba(255,255,255,0.12)";
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.roundRect(76, 800, cw - 152, 340, 28);
+  c.fill(); c.stroke();
+
+  c.fillStyle = "#38bdf8";
+  c.font = "600 19px ui-monospace, Menlo, monospace";
+  c.fillText("LATEST DISPATCH // MULTI-MODEL DIVISION", 112, 854);
+
+  c.fillStyle = "#f4f6fb";
+  c.font = "600 30px -apple-system, 'Noto Sans TC', sans-serif";
+  const promptTrim = lastMissionPrompt.length > 34 ? lastMissionPrompt.slice(0, 34) + "…" : lastMissionPrompt;
+  c.fillText(`「${promptTrim}」`, 112, 912);
+
+  workers.forEach((n, idx) => {
+    const ryLine = 972 + idx * 38;
+    c.fillStyle = rgba(n.color, 1);
+    c.beginPath(); c.arc(122, ryLine - 8, 6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(244,246,251,0.88)";
+    c.font = "500 22px -apple-system, 'Noto Sans TC', sans-serif";
+    c.fillText(`${n.label} (${n.role}) — ${n.enabled ? n.latency : "STANDBY"}`, 144, ryLine);
+  });
+
+  // Footer
+  c.fillStyle = "rgba(255,255,255,0.48)";
+  c.font = "500 21px ui-monospace, Menlo, monospace";
+  c.fillText("cheerhuan.github.io/aura-fleet-bridge", 76, 1255);
+  c.textAlign = "right";
+  c.fillStyle = "#34d399";
+  c.fillText("python3 bridge_server.py", cw - 76, 1255);
+  c.textAlign = "left";
+
+  return off.toDataURL("image/png");
+}
+
+function openShareCardModal() {
+  lastShareDataUrl = renderShareCardDataUrl();
+  document.getElementById("sharePreviewImg").src = lastShareDataUrl;
+  document.getElementById("shareModal").classList.remove("hidden");
+  playGlassPluck(659.25, 0.05, 1.4);
+}
+
+function closeShareCardModal() {
+  document.getElementById("shareModal").classList.add("hidden");
+}
+
+function downloadShareCard() {
+  if (!lastShareDataUrl) lastShareDataUrl = renderShareCardDataUrl();
+  const a = document.createElement("a");
+  a.href = lastShareDataUrl;
+  a.download = "aura-fleet-bridge-card.png";
+  a.click();
+  setBadge("EXPORTED // 已下載 IG/Threads 分享卡 PNG", "emerald");
+}
+
+async function copySharePost() {
+  const pct = ((freeTokens / Math.max(1, mainTokens + freeTokens)) * 100).toFixed(0);
+  const text = `AI 團隊狂燒 Token 的痛，我用一座視覺艦橋解決了。\n\n• ${pct}% 推理交給免費模型艦隊并行分工\n• 遇到 429 限流自動 0.4s Fallback 接管\n• 內建現代水晶微光音場，邊跑任務邊進心流\n\n線上互動版：https://cheerhuan.github.io/aura-fleet-bridge/\nMac 一行啟動真實免費模型：python3 bridge_server.py`;
+  try {
+    await navigator.clipboard.writeText(text);
+    const btn = document.getElementById("copyPostBtn");
+    btn.textContent = "✓ 已複製貼文";
+    setTimeout(() => { btn.textContent = "📋 複製 Threads 文案"; }, 2000);
+  } catch (_) {}
+}
+
+async function copyLocalRunCmd() {
+  try {
+    await navigator.clipboard.writeText("python3 bridge_server.py");
+    const btn = document.getElementById("copyCliBtn");
+    btn.textContent = "✓ 已複製：python3 bridge_server.py";
+    setTimeout(() => { btn.textContent = "$ python3 bridge_server.py（點擊複製本機真實模型啟動指令）"; }, 2000);
+  } catch (_) {}
+}
+
+updateSaved();
+probeMacBridge();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
